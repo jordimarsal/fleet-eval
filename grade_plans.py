@@ -51,7 +51,9 @@ def paths_of(block: str) -> list[str]:
     for line in block.splitlines():
         p = line.strip().strip("-*` ")
         p = re.sub(r"^\d+[.)]\s*", "", p)
-        if re.match(r"^[\w./\\-]+(/[\w./\\-]+)*\.\w{1,6}$", p):
+        # sense grup repetidor imbricat: la classe ja inclou '/', així que
+        # ([\w./\\-]+)(/[\w./\\-]+)* equival a [\w./\\-]+ (evita S5852).
+        if re.match(r"^[\w./\\-]+\.\w{1,6}$", p):
             out.append(p.lstrip("./"))
     return out
 
@@ -65,21 +67,30 @@ def path_hit(p: str, t: str) -> bool:
     return Path(p).name == Path(t).name
 
 
+def _match_truth(p: str, truth: list[str], seen: set[str]) -> str | None:
+    """Primer fitxer de la veritat encara lliure que casa amb p."""
+    for t in truth:
+        if t in seen:
+            continue
+        if path_hit(p, t):
+            return t
+    return None
+
+
+def _hallucinated(p: str, tree: list[str], tree_set: set[str]) -> bool:
+    """p no és ni a l'arbre pre ni casable amb cap path de l'arbre."""
+    return p not in tree_set and not any(path_hit(p, t) for t in tree)
+
+
 def file_score(proposed: list[str], truth: list[str], tree: list[str]) -> tuple[float, dict]:
-    hits, seen_t = set(), set()
+    seen_t: set[str] = set()
     hallucinated = []
     tree_set = set(tree)
     for p in proposed:
-        matched = None
-        for t in truth:
-            if t in seen_t:
-                continue
-            if path_hit(p, t):
-                matched = t
-                break
+        matched = _match_truth(p, truth, seen_t)
         if matched:
             seen_t.add(matched)
-        elif p not in tree_set and not any(path_hit(p, t) for t in tree):
+        elif _hallucinated(p, tree, tree_set):
             hallucinated.append(p)
     recall = len(seen_t) / len(truth) if truth else 0.0
     precise = len(seen_t) / len(proposed) if proposed else 0.0

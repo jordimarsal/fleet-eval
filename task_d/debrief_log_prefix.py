@@ -152,8 +152,8 @@ def find_open_episode(base: Path, project_name: str, feature: str) -> Path | Non
     the file a resumed run must keep writing to, so one episode stays one file
     across human gates. Exec dirs are UTC-stamped, so name order is time order.
     None → start a fresh exec dir."""
-    episodes = sorted((base / project_name).glob(f"exec*/{feature}.log"))
-    for path in reversed(episodes):
+    episodes = sorted((base / project_name).glob(f"exec*/{feature}.log"), reverse=True)
+    for path in episodes:
         if "result:" not in path.read_text(encoding="utf-8"):
             return path
     return None

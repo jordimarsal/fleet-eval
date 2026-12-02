@@ -43,6 +43,26 @@ from pathlib import Path
 BUDGETS = (8000, 16000, 24000)
 
 
+def _budgets(argv: list[str]) -> tuple[int, ...]:
+    """Escalons de pressupost; argv[5] (opcional) fixa un sostre dur sense escalat."""
+    if len(argv) >= 6 and argv[5].isdigit() and int(argv[5]) > 0:
+        return (int(argv[5]),)
+    return BUDGETS
+
+
+def _ask(port: str, body: dict) -> tuple[dict, float]:
+    """Una peticio al servidor local; retorna (resposta JSON, segons de rellotge)."""
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/v1/chat/completions",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    t0 = time.time()
+    with urllib.request.urlopen(req, timeout=1800) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data, time.time() - t0
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 5:
         print(__doc__, file=sys.stderr)
@@ -51,9 +71,7 @@ def main(argv: list[str]) -> int:
     # argv[5] opcional: sostre dur de max_tokens per a aquest dispatch (sense
     # escalat). Serveix per a l'execucio incremental de P2, on el pressupost per
     # pas es justament el que ha de fer fallar un pla mal descompost.
-    budgets = BUDGETS
-    if len(argv) >= 6 and argv[5].isdigit() and int(argv[5]) > 0:
-        budgets = (int(argv[5]),)
+    budgets = _budgets(argv)
     prompt = Path(prompt_path).read_text(encoding="utf-8")
     body = {
         "model": api_model,
@@ -67,15 +85,8 @@ def main(argv: list[str]) -> int:
     content, reasoning, t, wall, attempts = "", "", {}, 0.0, 0
     for budget in budgets:
         body["max_tokens"] = budget
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{port}/v1/chat/completions",
-            data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-        )
-        t0 = time.time()
-        with urllib.request.urlopen(req, timeout=1800) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        wall += time.time() - t0
+        data, elapsed = _ask(port, body)
+        wall += elapsed
         attempts += 1
         msg = (data.get("choices") or [{}])[0].get("message") or {}
         content = msg.get("content") or ""

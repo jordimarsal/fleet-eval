@@ -38,6 +38,7 @@ FLEET = {
     "inkling2unc": "Inkling-2-Mini-Uncensored-AD-Q4_K.gguf",
 }
 PORT = 8999
+GRADE_JSON = "grade.json"
 
 
 def build_args(gguf: Path) -> list[str]:
@@ -47,7 +48,7 @@ def build_args(gguf: Path) -> list[str]:
     return server.build_args(str(gguf), "fixed", PORT)
 
 
-def health(timeout: float = 0.0) -> bool:
+def health() -> bool:
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=3) as r:
             return b"ok" in r.read()
@@ -90,8 +91,31 @@ def grade(slug: str) -> dict:
         capture_output=True, text=True,
     )
     print(r.stdout.strip() or r.stderr.strip())
-    p = FE / "answers" / slug / "grade.json"
+    p = FE / "answers" / slug / GRADE_JSON
     return json.loads(p.read_text()) if p.exists() else {}
+
+
+def _battery(slug: str) -> dict | None:
+    """Servidor del model + bateria + grading. None si mai no va arrencar."""
+    print(f"\n=== {slug} ===", flush=True)
+    stop_server()
+    args = build_args(MODELS / FLEET[slug])
+    (LOGS / f"{slug}.cmd").write_text(" ".join(args) + "\n")
+    log = open(LOGS / f"{slug}.server.log", "w")
+    proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
+                            cwd=str(HOME / "ia/llama"))
+    if not wait_healthy():
+        print(f"!! {slug}: never became healthy — skipping")
+        proc.terminate()
+        return None
+    print("   healthy; battery running", flush=True)
+    try:
+        dispatch(slug)
+    except Exception as exc:  # keep going with the rest of the fleet
+        print(f"!! {slug}: dispatch error {exc}")
+    g = grade(slug)
+    stop_server()
+    return g
 
 
 def main() -> None:
@@ -109,30 +133,17 @@ def main() -> None:
         if not gguf.exists():
             print(f"!! {slug}: missing {gguf}")
             continue
-        if (FE / "answers" / slug / "grade.json").exists():
+        graded = FE / "answers" / slug / GRADE_JSON
+        if graded.exists():
             print(f"== {slug}: already graded, skipping")
-            results[slug] = json.loads((FE / "answers" / slug / "grade.json").read_text())
+            results[slug] = json.loads(graded.read_text())
             continue
 
-        print(f"\n=== {slug} ===", flush=True)
-        stop_server()
-        args = build_args(gguf)
-        (LOGS / f"{slug}.cmd").write_text(" ".join(args) + "\n")
-        log = open(LOGS / f"{slug}.server.log", "w")
-        proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,
-                                cwd=str(HOME / "ia/llama"))
-        if not wait_healthy():
-            print(f"!! {slug}: never became healthy — skipping")
-            proc.terminate()
+        g = _battery(slug)
+        if g is None:
             continue
-        print(f"   healthy; battery running", flush=True)
-        try:
-            dispatch(slug)
-        except Exception as exc:  # keep going with the rest of the fleet
-            print(f"!! {slug}: dispatch error {exc}")
-        results[slug] = grade(slug)
+        results[slug] = g
         summary_path.write_text(json.dumps(results, indent=2))
-        stop_server()
         print(f"   done ({len(results)}/{len(wanted)})", flush=True)
 
     stop_server()

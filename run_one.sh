@@ -18,5 +18,5 @@ for T in A_implement B_fix C_review D_diagnose; do
   python3 "$DISPATCH" \
     "$(dirname "$0")/prompts/$T.md" "$DIR/$T.md" "$APIMODEL" "$PORT" \
     > "$DIR/$T.timing" 2>&1 || echo "  $T: FAILED"
-  cat "$DIR/$T.timing" | sed 's/^/  /'
+  sed 's/^/  /' "$DIR/$T.timing"
 done

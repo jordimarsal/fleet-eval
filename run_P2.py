@@ -22,6 +22,7 @@ HERE = Path(__file__).resolve().parent
 CORPUS = HERE / "corpus" / "plans"
 ANSWERS = HERE / "answers"
 PROMPTS = HERE / "prompts" / "P2"
+PROJECTS_DIR = Path.home() / "Documents/CV/projects"
 
 EXECUTOR = "qwen36"          # executor fix per a tota la bateria (configurable: --executor X)
 CTX = 32768                  # prompt dels tests + digest; més que prou
@@ -59,12 +60,12 @@ def _pre_tests(repo: Path, ref: str) -> set[str]:
     r = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref],
                        cwd=str(repo), capture_output=True, text=True)
     return {p for p in r.stdout.splitlines()
-            if S.TEST_PAT.search(p) or S.FIXTURE_PAT.search(p)}
+            if S.TEST_PAT.search(p) or S.is_fixture(p)}
 
 
 def human_plan(d: dict) -> str:
     """Pla humà: el tasks.md de la spec (checklist T1..Tn amb refs)."""
-    spec = Path.home() / "Documents/CV/projects" / d["repo"] / "harness" / "specs" / d["feature"] / "tasks.md"
+    spec = PROJECTS_DIR / d["repo"] / "harness" / "specs" / d["feature"] / "tasks.md"
     if spec.exists():
         return spec.read_text(encoding="utf-8")
     # fallback: reconstrueix del corpus
@@ -167,7 +168,7 @@ def baseline_tests(task_id: str, d: dict, repo: Path) -> tuple[int, int]:
     pre_t = _pre_tests(repo, d["pre_ref"])
     all_tests = S.test_files_at(repo, d["post_ref"])
     feat = [p for p in all_tests if p not in pre_t or p in changed]
-    verds, total, out = S.run_tests(wt, feat, d["repo"])
+    verds, total, out = S.run_tests(wt, feat)
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"task_id": task_id, "verds": verds, "total": total,
                                  "tail": out[-500:]}, indent=2), encoding="utf-8")
@@ -180,7 +181,7 @@ def sh_git(repo: Path, args: list[str]) -> subprocess.CompletedProcess:
 
 def run_one(task_id: str, plan_text: str, slug: str = "calibra") -> dict:
     d = load_task(task_id)
-    repo = Path.home() / "Documents/CV/projects" / d["repo"]
+    repo = PROJECTS_DIR / d["repo"]
     t0 = time.time()
 
     # 1. sandbox al pre_ref
@@ -230,7 +231,7 @@ def run_one(task_id: str, plan_text: str, slug: str = "calibra") -> dict:
     S.copy_tests(wt, repo, d["post_ref"])
 
     # 4. córrer tests de la feature
-    verds, total_run, out = S.run_tests(wt, feature_tests, d["repo"])
+    verds, total_run, out = S.run_tests(wt, feature_tests)
     # denominador FIX: el total que dóna el codi real (post_ref), no el que
     # deixa el codi de l'executor (un import trencat baixaria el total)
     base_v, total = baseline_tests(task_id, d, repo)
@@ -270,6 +271,65 @@ def model_plan(task_id: str, planner_slug: str) -> str | None:
     return None
 
 
+def _tasks_with_tests() -> list[str]:
+    """Ids de tasca que tenen tests reals (nous/tocats vs pre_ref)."""
+    with_tests = []
+    for f in sorted(CORPUS.glob("P*.json")):
+        d = json.loads(f.read_text(encoding="utf-8"))
+        repo = PROJECTS_DIR / d["repo"]
+        r = subprocess.run(["git", "diff", "--name-only", d["pre_ref"], d["post_ref"]],
+                           cwd=str(repo), capture_output=True, text=True)
+        changed = r.stdout.splitlines()
+        pre_t = _pre_tests(repo, d["pre_ref"])
+        has_test = any((S.TEST_PAT.search(p) or S.is_fixture(p)) and p not in pre_t
+                       for p in changed)
+        if has_test:
+            with_tests.append(d["task_id"])
+    return with_tests
+
+
+def _run_task(slug: str, tid: str, mode: str, planner: str | None,
+              n: dict[str, int]) -> None:
+    """Una tasca: baseline, pla (huma o model), executor i grading. Actualitza n."""
+    # una tasca només és mesurable si el codi REAL passa els seus tests
+    d0 = load_task(tid)
+    bv, bt = baseline_tests(tid, d0, PROJECTS_DIR / d0["repo"])
+    if not bt or bv != bt:
+        n["corrupt"] += 1
+        print(f"  [{slug}] {tid:44s} SKIP corpus corrupte "
+              f"(baseline {bv}/{bt})", flush=True)
+        return
+    if (ANSWERS / slug / "P2" / f"{tid}.json").exists():
+        n["skip"] += 1
+        return
+    d = load_task(tid)
+    plan = human_plan(d) if mode == "calibra" else model_plan(tid, planner)
+    if plan is None:
+        return
+    rec = run_one(tid, plan, slug)
+    n["done"] += 1
+    print(f"  [{slug}] {tid:44s} verds={rec['verds']}/{rec['total']} "
+          f"score={rec['score']} files={rec['n_written']} wall={rec['wall_s']}s",
+          flush=True)
+
+
+def _summarize(slug: str, mode: str, n: dict[str, int]) -> None:
+    """Resum per slug de les files ja gradades."""
+    rows = [json.loads(f.read_text(encoding="utf-8"))
+            for f in sorted((ANSWERS / slug / "P2").glob("*.json"))]
+    if not rows:
+        return
+    tv = sum(r["verds"] for r in rows)
+    tt = sum(r["total"] for r in rows)
+    print(f"\n=== P2[{mode}] {slug} ===", flush=True)
+    print(f"executor={EXECUTOR} · tests verds: {tv}/{tt} "
+          f"({(tv/tt if tt else 0):.1%}) · {len(rows)} tasques "
+          f"(nous={n['done']} skip={n['skip']} corrupte={n['corrupt']})", flush=True)
+    for r in sorted(rows, key=lambda x: -x["score"]):
+        print(f"  {r['task_id']:46s} {r['verds']:2d}/{r['total']:2d}  {r['score']:.2f}",
+              flush=True)
+
+
 def main() -> int:
     global EXECUTOR
     args = sys.argv[1:]
@@ -284,19 +344,7 @@ def main() -> int:
     if mode == "run" and not slugs:
         slugs = [s for s, f in O.FLEET.items() if (HERE / "answers" / s / "P").exists()]
 
-    # tasques amb tests reals (nous/tocats vs pre_ref)
-    with_tests = []
-    for f in sorted(CORPUS.glob("P*.json")):
-        d = json.loads(f.read_text(encoding="utf-8"))
-        repo = Path.home() / "Documents/CV/projects" / d["repo"]
-        r = subprocess.run(["git", "diff", "--name-only", d["pre_ref"], d["post_ref"]],
-                           cwd=str(repo), capture_output=True, text=True)
-        changed = r.stdout.splitlines()
-        pre_t = _pre_tests(repo, d["pre_ref"])
-        has_test = any((S.TEST_PAT.search(p) or S.FIXTURE_PAT.search(p)) and p not in pre_t
-                       for p in changed)
-        if has_test:
-            with_tests.append(d["task_id"])
+    with_tests = _tasks_with_tests()
 
     print(f"P2[{mode}]: {len(with_tests)} tasques amb tests reals", flush=True)
     ensure_executor_server()
@@ -304,46 +352,10 @@ def main() -> int:
         targets = ([(f"calibra_{EXECUTOR}", None)] if mode == "calibra"
                else [(s, s) for s in slugs])
         for slug, planner in targets:
-            n_done = n_skip = n_corrupt = 0
+            n = {"done": 0, "skip": 0, "corrupt": 0}
             for tid in with_tests:
-                # una tasca només és mesurable si el codi REAL passa els seus tests
-                d0 = load_task(tid)
-                repo0 = Path.home() / "Documents/CV/projects" / d0["repo"]
-                bv, bt = baseline_tests(tid, d0, repo0)
-                if not bt or bv != bt:
-                    n_corrupt += 1
-                    print(f"  [{slug}] {tid:44s} SKIP corpus corrupte "
-                          f"(baseline {bv}/{bt})", flush=True)
-                    continue
-                out = ANSWERS / slug / "P2" / f"{tid}.json"
-                if out.exists():
-                    n_skip += 1
-                    continue
-                d = load_task(tid)
-                if mode == "calibra":
-                    plan = human_plan(d)
-                else:
-                    plan = model_plan(tid, planner)
-                    if plan is None:
-                        continue
-                rec = run_one(tid, plan, slug)
-                n_done += 1
-                print(f"  [{slug}] {tid:44s} verds={rec['verds']}/{rec['total']} "
-                      f"score={rec['score']} files={rec['n_written']} wall={rec['wall_s']}s",
-                      flush=True)
-            # resum per slug
-            rows = [json.loads(f.read_text(encoding="utf-8"))
-                    for f in sorted((ANSWERS / slug / "P2").glob("*.json"))]
-            if rows:
-                tv = sum(r["verds"] for r in rows)
-                tt = sum(r["total"] for r in rows)
-                print(f"\n=== P2[{mode}] {slug} ===", flush=True)
-                print(f"executor={EXECUTOR} · tests verds: {tv}/{tt} "
-                      f"({(tv/tt if tt else 0):.1%}) · {len(rows)} tasques "
-                      f"(nous={n_done} skip={n_skip} corrupte={n_corrupt})", flush=True)
-                for r in sorted(rows, key=lambda x: -x["score"]):
-                    print(f"  {r['task_id']:46s} {r['verds']:2d}/{r['total']:2d}  {r['score']:.2f}",
-                          flush=True)
+                _run_task(slug, tid, mode, planner, n)
+            _summarize(slug, mode, n)
     finally:
         O.stop_server()
     return 0

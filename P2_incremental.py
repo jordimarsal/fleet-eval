@@ -66,7 +66,10 @@ def parse_steps(plan: str) -> list[dict]:
     lines = plan.splitlines()
     starts = []
     for i, ln in enumerate(lines):
-        m = re.match(r"^\s*(?:-\s*\[[ xX]\]\s*)?(T\d+)\s*:\s*(.+?)\s*$", ln)
+        # (\S.*): el titol no comença per espai (el \s* de la cruella ja els menja)
+        # i la linia ve rstrip-ed, aixi que no hi ha cap parell de quantificadors
+        # que es reparteixin el mateix text (S8786).
+        m = re.match(r"^\s*(?:-\s*\[[ xX]\]\s*)?(T\d+)\s*:\s*(\S.*)$", ln.rstrip())
         if m:
             starts.append((i, m.group(1), m.group(2)))
     steps = []
@@ -87,7 +90,6 @@ def parse_steps(plan: str) -> list[dict]:
 
 def topo_order(steps: list[dict]) -> list[dict]:
     """Ordre estable respectant depends_on (que poden ser ids o '(none)')."""
-    by_id = {s["id"]: s for s in steps}
     done: set[str] = set()
     out: list[dict] = []
     pending = list(steps)
@@ -133,38 +135,55 @@ def tree_now(wt: Path) -> str:
     return "\n".join(files[:400])
 
 
+SKIP_PARTS = (".venv/", "node_modules/", ".git/")
+SOURCE_SUFFIXES = (".py", ".ts", ".astro", ".js", ".mjs")
+MINIFIED_PAT = re.compile(r"\.min\.|\.bundle\.")
+DIGEST_FILES = 8
+DIGEST_LINES = 60
+DIGEST_BYTES = 4000
+
+
+def _is_source(rel: str, p: Path) -> bool:
+    """Fitxer font candidat a digest (fora de venv/GIT/build, no minificat)."""
+    if any(part in rel for part in SKIP_PARTS):
+        return False
+    if p.suffix.lower() not in SOURCE_SUFFIXES:
+        return False
+    return not MINIFIED_PAT.search(rel)
+
+
+def _digest_file(rel: str, p: Path) -> str | None:
+    """Cap del contingut d'un fitxer (DIGEST_LINES linies, DIGEST_BYTES bytes)."""
+    try:
+        txt = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    lines, total = [], 0
+    for line in txt.splitlines()[:DIGEST_LINES]:
+        b = len(line.encode("utf-8", "replace")) + 1
+        if total + b > DIGEST_BYTES:
+            break
+        lines.append(line)
+        total += b
+    return f"--- {rel} ---\n" + "\n".join(lines)
+
+
 def digest_now(wt: Path) -> str:
     """Digest dels fitxers font mes grans de l'estat ACTUAL del worktree."""
     cand = []
-    for p in (wt).rglob("*"):
+    for p in wt.rglob("*"):
         if not p.is_file():
             continue
         rel = str(p.relative_to(wt))
-        if any(x in rel for x in (".venv/", "node_modules/", ".git/")):
-            continue
-        if p.suffix.lower() not in (".py", ".ts", ".astro", ".js", ".mjs"):
-            continue
-        if re.search(r"\.min\.|\.bundle\.", rel):
+        if not _is_source(rel, p):
             continue
         try:
             cand.append((p.stat().st_size, rel, p))
         except OSError:
             pass
     cand.sort(reverse=True)
-    parts = []
-    for size, rel, p in cand[:8]:
-        try:
-            txt = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        lines, total = [], 0
-        for line in txt.splitlines()[:60]:
-            b = len(line.encode("utf-8", "replace")) + 1
-            if total + b > 4000:
-                break
-            lines.append(line)
-            total += b
-        parts.append(f"--- {rel} ---\n" + "\n".join(lines))
+    parts = [txt for txt in (_digest_file(rel, p) for _size, rel, p in cand[:DIGEST_FILES])
+             if txt is not None]
     return "\n".join(parts) if parts else "(no source files)"
 
 
@@ -181,7 +200,7 @@ def run_incremental(task_id: str, plan_text: str, slug: str, d: dict, repo: Path
     changed = set(r.stdout.splitlines())
     pre_t = {p for p in subprocess.run(["git", "ls-tree", "-r", "--name-only", d["pre_ref"]],
                                        cwd=str(repo), capture_output=True, text=True).stdout.splitlines()
-             if S.TEST_PAT.search(p) or S.FIXTURE_PAT.search(p)}
+             if S.TEST_PAT.search(p) or S.is_fixture(p)}
     feature_tests = [p for p in S.test_files_at(repo, d["post_ref"])
                      if p not in pre_t or p in changed]
 
@@ -211,7 +230,7 @@ def run_incremental(task_id: str, plan_text: str, slug: str, d: dict, repo: Path
             if rel not in touched:
                 touched.append(rel)
         S.copy_tests(wt, repo, d["post_ref"])  # tests sagrats
-        verds, trun, _ = S.run_tests(wt, feature_tests, d["repo"])
+        verds, _, _ = S.run_tests(wt, feature_tests)
         progress.append(verds)
 
     final = progress[-1] if progress else 0

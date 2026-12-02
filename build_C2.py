@@ -44,25 +44,37 @@ def git(repo: Path, *args: str) -> str:
     return r.stdout
 
 
-def excerpt(pre: str, anchors: list[str], ctx: int) -> tuple[str, str]:
-    """Retalla el pre-state al voltant de les ancores. Retorna (text, rang)."""
-    lines = pre.splitlines()
+def _anchor_hits(lines: list[str], anchors: list[str]) -> list[int]:
+    """Linies que contenen alguna ancora (una sola aparicio per ancora distincte)."""
     hits: list[int] = []
     for a in anchors:
         for i, ln in enumerate(lines):
             if a in ln:
                 hits.append(i)
                 if a not in [x for x in anchors if x != a]:
-                    break  # una sola aparicio per ancora distincte
-    if not hits:
-        raise RuntimeError("cap ancora trobada al pre-state")
+                    break
+    return hits
+
+
+def _merge_regions(hits: list[int], ctx: int, n_lines: int) -> list[list[int]]:
+    """Finestres [lo, hi) al voltant dels hits, fusionades si se solapen."""
     regions: list[list[int]] = []
     for h in sorted(hits):
-        lo, hi = max(0, h - ctx), min(len(lines), h + ctx + 1)
+        lo, hi = max(0, h - ctx), min(n_lines, h + ctx + 1)
         if regions and lo <= regions[-1][1]:
             regions[-1][1] = hi
         else:
             regions.append([lo, hi])
+    return regions
+
+
+def excerpt(pre: str, anchors: list[str], ctx: int) -> tuple[str, str]:
+    """Retalla el pre-state al voltant de les ancores. Retorna (text, rang)."""
+    lines = pre.splitlines()
+    hits = _anchor_hits(lines, anchors)
+    if not hits:
+        raise RuntimeError("cap ancora trobada al pre-state")
+    regions = _merge_regions(hits, ctx, len(lines))
     parts = []
     for lo, hi in regions:
         parts.append(f"// lines {lo + 1}-{hi} of {len(lines)}\n" + "\n".join(lines[lo:hi]))

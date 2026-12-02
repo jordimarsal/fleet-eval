@@ -10,10 +10,10 @@ pkill -f "$PAT" 2>/dev/null; sleep 5
 [ "$PORT" = "8080" ] && { pkill -f '[s]erve/server\.py' 2>/dev/null; sleep 8; }
 
 if [ "$PORT" = "8080" ]; then
-  cd ~/ia/llama/Strata
+  cd ~/ia/llama/Strata || exit 1
   setsid nohup ./run-iq3_xxs.sh < /dev/null > "$FE/logs/$SLUG.strata.out" 2>&1 &
 else
-  cd ~/ia/llama
+  cd ~/ia/llama || exit 1
   python3 -c "
 import sys; sys.path.insert(0,'.')
 from ggufbench import server

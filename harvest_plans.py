@@ -115,7 +115,9 @@ def parse_tasks(text: str) -> dict[str, dict]:
     tasks: dict[str, dict] = {}
     cur: str | None = None
     for line in text.splitlines():
-        m = re.match(r"^-?\s*\[.\]\s*(T\d+):\s*(.+?)\s*$", line.strip())
+        # (\S.*): el titol no comença per espai; line ja ve stripped, aixi que no
+        # hi ha quantificadors adjacents que es reparteixin el mateix text (S8786).
+        m = re.match(r"^-?\s*\[.\]\s*(T\d+):\s*(\S.*)$", line.strip())
         if m:
             cur = m.group(1)
             tasks[cur] = {"title": m.group(2).strip(), "depends_on": [], "refs": []}
@@ -187,81 +189,102 @@ def digest_at(repo: Path, ref: str, tree: list[str]) -> str:
     return "\n".join(parts) if parts else "(no source files could be read)"
 
 
+def _all_tasks_done(tasks_md: Path, tasks: dict) -> bool:
+    """Totes les tasques de la checklist estan marcades [x] (i n'hi ha alguna)."""
+    marks = [l.strip() for l in tasks_md.read_text(encoding="utf-8", errors="replace").splitlines()
+             if re.match(r"^-?\s*\[.\]", l.strip())]
+    return bool(tasks) and all(re.match(r"^-?\s*\[x\]", l) for l in marks)
+
+
+def _plan_gate(repo: Path, tasks_md: Path, name: str, feature: str,
+               state: dict[str, str]) -> dict | None:
+    """Valida la spec (completada, reqs, descomposicio, diff). None + motiu si no."""
+    key = f"{name}/{feature}"
+    tasks = parse_tasks(tasks_md.read_text(encoding="utf-8", errors="replace"))
+    approved = (tasks_md.parent / "APPROVAL").exists()
+    if not (approved or _all_tasks_done(tasks_md, tasks)):
+        state[key] = "ni APPROVAL ni totes les tasques [x]"
+        return None
+    req_md = tasks_md.parent / "requirements.md"
+    reqs = parse_requirements(req_md.read_text(encoding="utf-8", errors="replace")) \
+        if req_md.exists() else []
+    if len(reqs) < REQ_MIN:
+        state[key] = f"requisits {len(reqs)} < {REQ_MIN}"
+        return None
+    if len(tasks) < TASK_MIN:
+        state[key] = f"tasques {len(tasks)} < {TASK_MIN}"
+        return None
+    commits = feature_commits(repo, feature)
+    if not (1 <= len(commits) <= COMMIT_MAX):
+        state[key] = f"commits que matchen: {len(commits)}"
+        return None
+    first, last = commits[0][0], commits[-1][0]
+    pre = f"{first}~1"
+    diff = run(repo, "diff", "--name-only", f"{first}~1", last)
+    files = sorted({p for p in diff.stdout.splitlines() if p})
+    if not (FILES_MIN <= len(files) <= FILES_MAX):
+        state[key] = f"fitxers canviats {len(files)} fora de [{FILES_MIN},{FILES_MAX}]"
+        return None
+    tree = tree_at(repo, pre)
+    if not tree:
+        state[key] = "arbre buit al pre-ref"
+        return None
+    return {"tasks": tasks, "reqs": reqs, "commits": commits, "last": last,
+            "pre": pre, "files": files, "tree": tree}
+
+
+def _write_task(name: str, feature: str, p: dict, seq: int, digest: str) -> dict:
+    """Escriu prompt + veritat de la tasca; retorna l'entrada del corpus."""
+    task_id = f"P{seq:02d}_{name}_{feature}"
+    reqs, tree = p["reqs"], p["tree"]
+    req_txt = "\n\n".join(f"{rid}: {s}" for rid, s in reqs)
+    title = p["commits"][-1][2]
+    prompt = PROMPT.format(requirements=req_txt, title=title,
+                           tree="\n".join(tree),
+                           tree_note="" if len(tree) < TREE_CAP else ", truncated",
+                           digest=digest)
+    OUT_PROMPTS.mkdir(parents=True, exist_ok=True)
+    OUT_CORPUS.mkdir(parents=True, exist_ok=True)
+    (OUT_PROMPTS / f"{task_id}.md").write_text(prompt, encoding="utf-8")
+    truth = {
+        "task_id": task_id,
+        "repo": name,
+        "feature": feature,
+        "title": title,
+        "pre_ref": p["pre"],
+        "post_ref": p["last"],
+        "commits": [c[0] for c in p["commits"]],
+        "truth": {
+            "files": p["files"],
+            "requirements": [rid for rid, _ in reqs],
+            "req_statements": dict(reqs),
+            "tasks": p["tasks"],
+        },
+    }
+    (OUT_CORPUS / f"{task_id}.json").write_text(
+        json.dumps(truth, indent=1, ensure_ascii=False), encoding="utf-8")
+    return truth
+
+
 def harvest_repo(repo_dir: Path, out: list[dict], state: dict) -> None:
     repo = repo_dir.resolve()
     name = repo.name
+    specs_dir = repo / "harness" / "specs"
     if not (repo / ".git").exists():
         return
-    specs = sorted((repo / "harness" / "specs").glob("*/tasks.md")) \
-        if (repo / "harness" / "specs").exists() else []
+    specs = sorted(specs_dir.glob("*/tasks.md")) if specs_dir.exists() else []
     taken = 0
     for tasks_md in specs:
         if taken >= MAX_PER_REPO or len(out) >= MAX_TASKS:
             return
         feature = tasks_md.parent.name
-        tasks = parse_tasks(tasks_md.read_text(encoding="utf-8", errors="replace"))
-        # La feature ha d'estar COMPLETADA: APPROVAL explícit o totes les tasques [x].
-        approved = (tasks_md.parent / "APPROVAL").exists()
-        completed = bool(tasks) and all(
-            re.match(r"^-?\s*\[x\]", l.strip())
-            for l in tasks_md.read_text(encoding="utf-8", errors="replace").splitlines()
-            if re.match(r"^-?\s*\[.\]", l.strip()))
-        if not (approved or completed):
-            state[f"{name}/{feature}"] = "ni APPROVAL ni totes les tasques [x]"
-            continue
-        reqs = parse_requirements((tasks_md.parent / "requirements.md").read_text(encoding="utf-8", errors="replace")) \
-            if (tasks_md.parent / "requirements.md").exists() else []
-        if len(reqs) < REQ_MIN:
-            state[f"{name}/{feature}"] = f"requisits {len(reqs)} < {REQ_MIN}"
-            continue
-        if len(tasks) < TASK_MIN:
-            state[f"{name}/{feature}"] = f"tasques {len(tasks)} < {TASK_MIN}"
-            continue
-        commits = feature_commits(repo, feature)
-        if not (1 <= len(commits) <= COMMIT_MAX):
-            state[f"{name}/{feature}"] = f"commits que matchen: {len(commits)}"
-            continue
-        first, last = commits[0][0], commits[-1][0]
-        pre = f"{first}~1"
-        diff = run(repo, "diff", "--name-only", f"{first}~1", last)
-        files = sorted(set(p for p in diff.stdout.splitlines() if p))
-        if not (FILES_MIN <= len(files) <= FILES_MAX):
-            state[f"{name}/{feature}"] = f"fitxers canviats {len(files)} fora de [{FILES_MIN},{FILES_MAX}]"
-            continue
-        tree = tree_at(repo, pre)
-        if not tree:
-            state[f"{name}/{feature}"] = "arbre buit al pre-ref"
+        p = _plan_gate(repo, tasks_md, name, feature, state)
+        if p is None:
             continue
         taken += 1
-        task_id = f"P{len(out) + 1:02d}_{name}_{feature}"
-        req_txt = "\n\n".join(f"{rid}: {s}" for rid, s in reqs)
-        title = commits[-1][2]
-        digest = digest_at(repo, pre, tree)
-        prompt = PROMPT.format(requirements=req_txt, title=title,
-                               tree="\n".join(tree),
-                               tree_note="" if len(tree) < TREE_CAP else ", truncated",
-                               digest=digest)
-        OUT_PROMPTS.mkdir(parents=True, exist_ok=True)
-        OUT_CORPUS.mkdir(parents=True, exist_ok=True)
-        (OUT_PROMPTS / f"{task_id}.md").write_text(prompt, encoding="utf-8")
-        truth = {
-            "task_id": task_id,
-            "repo": name,
-            "feature": feature,
-            "title": title,
-            "pre_ref": pre,
-            "post_ref": last,
-            "commits": [c[0] for c in commits],
-            "truth": {
-                "files": files,
-                "requirements": [rid for rid, _ in reqs],
-                "req_statements": {rid: s for rid, s in reqs},
-                "tasks": tasks,
-            },
-        }
-        (OUT_CORPUS / f"{task_id}.json").write_text(
-            json.dumps(truth, indent=1, ensure_ascii=False), encoding="utf-8")
-        out.append(truth)
+        # digest dels fitxers font al pre-ref (calculat només per a les admeses)
+        digest = digest_at(repo, p["pre"], p["tree"])
+        out.append(_write_task(name, feature, p, len(out) + 1, digest))
 
 
 def main() -> int:
@@ -287,7 +310,7 @@ def main() -> int:
     for t in out:
         print(f"  {t['task_id']:48s} fitxers={len(t['truth']['files']):2d} "
               f"reqs={len(t['truth']['requirements'])} tasques={len(t['truth']['tasks'])}")
-    skips = {k: v for k, v in state.items()}
+    skips = dict(state)
     print(f"\nsaltades: {len(skips)} (motius a corpus/plans_skips.json)")
     (OUT_CORPUS.parent / "plans_skips.json").write_text(
         json.dumps(skips, indent=1, ensure_ascii=False), encoding="utf-8")

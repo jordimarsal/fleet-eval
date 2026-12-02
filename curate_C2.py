@@ -57,12 +57,12 @@ def repo_path(name: str) -> Path:
 def tokenize(lines: list[str]) -> set[str]:
     toks = set()
     for ln in lines:
-        for t in re.findall(r"[A-Za-z_][A-Za-z_0-9]{2,}", ln):
-            toks.add(t)
+        # [^\W\d] = lletra o guió baix (ASCII, com [A-Za-z_]); \w{2,} = la resta
+        toks.update(re.findall(r"[^\W\d]\w{2,}", ln, re.ASCII))
     return toks
 
 
-def pick_candidates(cands: list[dict], per_repo_cap: int = 8) -> list[dict]:
+def pick_candidates(cands: list[dict]) -> list[dict]:
     """Reparteix entre repos, privilegia difs amb deletions reals en fitxers de codi."""
     by_repo: dict[str, list[dict]] = {}
     for c in cands:

@@ -32,8 +32,12 @@ class RetryPolicy:
             raw = float("inf")
         capped = min(raw, self.cap)
         if self.jitter and capped:
-            rng = random.Random((self.seed if self.seed is not None else 0) + attempt)
-            scaled = capped * (1.0 + self.jitter * (rng.random() * 2.0 - 1.0))
+            seed = (self.seed if self.seed is not None else 0) + attempt
+            rng = random.Random(seed)
+            # S2245: PRNG sembrat a propòsit — el contracte
+            # (test_jitter_is_bounded_and_deterministic) exigeix jitter reproduïble i
+            # aquí no es protegeix cap secret ni es genera cap token.
+            scaled = capped * (1.0 + self.jitter * (rng.random() * 2.0 - 1.0))  # NOSONAR
             return min(max(scaled, 0.0), self.cap)
         return capped
 

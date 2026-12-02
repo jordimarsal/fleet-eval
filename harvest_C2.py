@@ -59,7 +59,7 @@ def git(repo: Path, *args: str) -> str:
     return r.stdout if r.returncode == 0 else ""
 
 
-def commit_stats(repo: Path, h: str) -> dict | None:
+def commit_stats(repo: Path, h: str) -> list[tuple[str, int, int]] | None:
     """numstat + names del commit; None si toca binaris/rename."""
     files = []
     for line in git(repo, "show", "--numstat", "--format=", h).splitlines():
@@ -73,49 +73,65 @@ def commit_stats(repo: Path, h: str) -> dict | None:
     return files
 
 
+def _int_arg(argv: list[str], flag: str, default: int) -> int:
+    """Valor enter de --flag a argv (default si no hi és)."""
+    if flag in argv:
+        return int(argv[argv.index(flag) + 1])
+    return default
+
+
+def _candidate(repo_name: str, repo: Path, is_public: bool, h: str, msg: str,
+               max_lines: int, max_files: int) -> dict | None:
+    """Un commit fix -> registre de candidat (None si no passa els filtres)."""
+    files = commit_stats(repo, h)
+    if not files or not (1 <= len(files) <= max_files):
+        return None
+    total = sum(i + d for _, i, d in files)
+    if total == 0 or total > max_lines:
+        return None
+    # nomes codi, tests com a context sempre que el defecte no nomes hi sigui
+    if any(f.endswith((".lock", ".json", ".md", ".svg", ".html")) and
+           not any(p.endswith((".py", ".ts", ".js", ".java", ".rs", ".kt")) for p, _, _ in files)
+           for f, _, _ in files):
+        return None
+    parents = git(repo, "log", "--format=%P", "-1", h).strip().split()
+    if len(parents) != 1:
+        return None  # merge
+    return {
+        "repo": repo_name, "hash": h[:12], "message": msg,
+        "files": [{"path": p, "ins": i, "del": d} for p, i, d in files],
+        "total_lines": total, "public": is_public,
+    }
+
+
+def _repo_candidates(repo_name: str, repo: Path, is_public: bool,
+                     max_lines: int, max_files: int) -> list[dict]:
+    """Candidats del log de fixos d'un repo (buit si el repo no hi és)."""
+    if not repo.exists():
+        return []
+    log = git(repo, "log", "--format=%H%x1f%s", "--max-count=600", "--grep=fix", "-i")
+    out = []
+    for line in log.splitlines():
+        if "\x1f" not in line:
+            continue
+        h, msg = line.split("\x1f", 1)
+        if not FIX_PAT.search(msg) or NOISE_PAT.search(msg.split(":")[0]):
+            continue
+        if "fixup" in msg:
+            continue
+        c = _candidate(repo_name, repo, is_public, h, msg, max_lines, max_files)
+        if c:
+            out.append(c)
+    return out
+
+
 def main() -> int:
-    max_lines = 80
-    max_files = 3
-    if "--max-lines" in sys.argv:
-        i = sys.argv.index("--max-lines")
-        max_lines = int(sys.argv[i + 1])
-    if "--max-files" in sys.argv:
-        i = sys.argv.index("--max-files")
-        max_files = int(sys.argv[i + 1])
+    max_lines = _int_arg(sys.argv, "--max-lines", 80)
+    max_files = _int_arg(sys.argv, "--max-files", 3)
 
     out = []
     for repo_name, repo, is_public in REPOS:
-        if not repo.exists():
-            continue
-        log = git(repo, "log", "--format=%H%x1f%s", "--max-count=600",
-                  "--grep=fix", "-i")
-        for line in log.splitlines():
-            if "\x1f" not in line:
-                continue
-            h, msg = line.split("\x1f", 1)
-            if not FIX_PAT.search(msg) or NOISE_PAT.search(msg.split(":")[0]):
-                continue
-            if "fixup" in msg:
-                continue
-            files = commit_stats(repo, h)
-            if not files or not (1 <= len(files) <= max_files):
-                continue
-            total = sum(i + d for _, i, d in files)
-            if total == 0 or total > max_lines:
-                continue
-            # nomes codi, tests com a context sempre que el defecte no nomes hi sigui
-            if any(f.endswith((".lock", ".json", ".md", ".svg", ".html")) and
-                   not any(p.endswith((".py", ".ts", ".js", ".java", ".rs", ".kt")) for p, _, _ in files)
-                   for f, _, _ in files):
-                continue
-            parents = git(repo, "log", "--format=%P", "-1", h).strip().split()
-            if len(parents) != 1:
-                continue  # merge
-            out.append({
-                "repo": repo_name, "hash": h[:12], "message": msg,
-                "files": [{"path": p, "ins": i, "del": d} for p, i, d in files],
-                "total_lines": total, "public": is_public,
-            })
+        out.extend(_repo_candidates(repo_name, repo, is_public, max_lines, max_files))
     out_dir = HERE / "corpus" / "C2"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "candidates.json").write_text(
