@@ -1,0 +1,30 @@
+{
+  "task_id": "P01_atalaia_f4_archive",
+  "repo": "atalaia",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 6,
+  "per_step_budget": 8000,
+  "steps": [
+    "T1: Create archive persistence module",
+    "T2: Add archive/unarchive API endpoints and archived field to project payloads",
+    "T3: Write backend tests for archive module and API endpoints",
+    "T4: Implement UI tabs with counts and filtered views",
+    "T5: Add arxivar/desarxivar actions in detail drawer",
+    "T6: Write harness spec artifacts and update feature list"
+  ],
+  "verds_final": 19,
+  "baseline_total": 20,
+  "score": 0.95,
+  "progress": [
+    15,
+    19,
+    19,
+    19,
+    19,
+    19
+  ],
+  "files_applied": 3,
+  "monotone": true
+}

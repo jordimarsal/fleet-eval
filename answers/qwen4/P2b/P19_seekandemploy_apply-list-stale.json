@@ -1,0 +1,30 @@
+{
+  "task_id": "P19_seekandemploy_apply-list-stale",
+  "repo": "seekandemploy",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 6,
+  "per_step_budget": 8000,
+  "steps": [
+    "T1: Add --stale DAYS argument to apply list subcommand with mutual exclusion against --all",
+    "T2: Implement last-activity computation using max(applied_at, latest event timestamp) per open application",
+    "T3: Filter and sort stale applications — exclude closed statuses, keep only those exceeding DAYS threshold, order by age descending",
+    "T4: Render output rows with visible days-since-last-event column and append summary line with stale/live counts",
+    "T5: Verify read-only semantics — no events appended, no snapshot regenerated, no report: lines emitted",
+    "T6: Write unit tests covering stale filtering, event-reset logic, closed-app exclusion, --all conflict error, and summary format"
+  ],
+  "verds_final": 0,
+  "baseline_total": 30,
+  "score": 0.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

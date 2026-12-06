@@ -1,0 +1,34 @@
+{
+  "task_id": "P04_dev-lab_reproducible_build",
+  "repo": "dev-lab",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 8,
+  "per_step_budget": 6000,
+  "steps": [
+    "T1: Vendor and font files into repo",
+    "T2: Repoint build.py vendor/font paths to in-repo locations",
+    "T3: Add missing/empty vendor file guard with clean error exit",
+    "T4: Add unassigned-note detection with non-zero exit reporting slugs",
+    "T5: Add extra-question schema validation with non-zero exit on failures",
+    "T6: Remove build date from generated output for reproducibility",
+    "T7: Implement --check flag running all validations without writing output",
+    "T8: End-to-end sandbox tests for all hard-validation gates"
+  ],
+  "verds_final": 1,
+  "baseline_total": 7,
+  "score": 0.1429,
+  "progress": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

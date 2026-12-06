@@ -1,0 +1,30 @@
+{
+  "task_id": "P02_atalaia_f8_ram_summary",
+  "repo": "atalaia",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 6,
+  "per_step_budget": 8000,
+  "steps": [
+    "T1: Create system module with read_meminfo function",
+    "T2: Add GET /api/system endpoint to FastAPI app",
+    "T3: Write backend tests for meminfo parsing and API endpoint",
+    "T4: Extend UI renderSummary to display total RAM of up entries and free RAM from /api/system",
+    "T5: Ensure UI displays em-dash placeholder for unavailable values",
+    "T6: Update feature list and create harness spec artifacts"
+  ],
+  "verds_final": 0,
+  "baseline_total": 42,
+  "score": 0.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "files_applied": 2,
+  "monotone": true
+}

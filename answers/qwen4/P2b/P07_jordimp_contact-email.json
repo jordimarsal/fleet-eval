@@ -1,0 +1,30 @@
+{
+  "task_id": "P07_jordimp_contact-email",
+  "repo": "jordimp",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 6,
+  "per_step_budget": 8000,
+  "steps": [
+    "T1: Provision mailbox and record DNS evidence",
+    "T2: Define CONTACT_EMAIL literal in src/config.ts and wire SITE.email references",
+    "T3: Update unit tests to pin new email value across config, SEO, and llms builders",
+    "T4: Refresh llms-endpoint snapshot oracle",
+    "T5: Add E2E assertions for footer pill mailto href and front-desk contact row",
+    "T6: Extend qa-content gate to scan dist HTML visible text for gmail.com"
+  ],
+  "verds_final": 2,
+  "baseline_total": 122,
+  "score": 0.0164,
+  "progress": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

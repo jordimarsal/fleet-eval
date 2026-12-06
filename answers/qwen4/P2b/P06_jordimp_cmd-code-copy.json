@@ -1,0 +1,30 @@
+{
+  "task_id": "P06_jordimp_cmd-code-copy",
+  "repo": "jordimp",
+  "executor": "qwen38",
+  "planner_slug": "qwen4",
+  "mode": "incremental",
+  "n_steps": 6,
+  "per_step_budget": 8000,
+  "steps": [
+    "T1: Pure segmentation helper with unit tests",
+    "T2: CmdCode component wrapping command in `<code>` with copy affordance",
+    "T3: CSS rules for `.cmd-copy` code element and copy icon",
+    "T4: Integrate CmdCode into project detail page rendering surface",
+    "T5: Integrate CmdCode into department page rendering surface",
+    "T6: Update parity fixture to reflect new markup"
+  ],
+  "verds_final": 0,
+  "baseline_total": 6,
+  "score": 0.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

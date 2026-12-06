@@ -547,5 +547,67 @@
       "total": 6,
       "max": 7
     }
+  },
+  "qwen4": {
+    "model": "qwen4",
+    "A": {
+      "blocks": 1,
+      "chars": 3468,
+      "passed": 7,
+      "failed": 3,
+      "syntax_ok": true,
+      "applied": true
+    },
+    "B": {
+      "blocks": 1,
+      "chars": 1843,
+      "passed": 10,
+      "failed": 0,
+      "syntax_ok": true,
+      "applied": true
+    },
+    "C": {
+      "found": [
+        "D1_mutable_default",
+        "D2_bare_except",
+        "D3_injection",
+        "D5_off_by_one",
+        "D7_transaction"
+      ],
+      "missing": [
+        "D4_leak",
+        "D6_falsy_id"
+      ],
+      "recall": 0.71,
+      "numbered_items": 7,
+      "false_positives_est": 2,
+      "functions_named": [
+        "batch_update",
+        "delete_user",
+        "get_user",
+        "save_user"
+      ]
+    },
+    "D": {
+      "root_causes": {
+        "minute_collision": true,
+        "shared_root": true,
+        "resume_finished": true,
+        "find_open_none": true
+      },
+      "root_score": 4,
+      "fixes": {
+        "unique_path": true,
+        "never_resume_closed": true,
+        "hermetic_tests": false
+      },
+      "fix_score": 2,
+      "words": 202,
+      "over_300_words": false,
+      "names_exec_id_collision": true,
+      "names_env_pollution": true,
+      "total": 6,
+      "max": 7
+    }
   }
 }
