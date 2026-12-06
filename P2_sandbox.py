@@ -44,27 +44,56 @@ def sh(cmd: list[str], cwd: Path, timeout: int = 300) -> subprocess.CompletedPro
 
 
 def ensure_worktree(repo_name: str, ref: str) -> Path:
-    """Worktree net del repo al ref donat (un per repo, reutilitzat)."""
+    """Worktree net del repo al ref donat (un per repo, reutilitzat).
+
+    Auto-reparació: si el worktree ha perdut el .git (prunable) o el checkout no
+    respon, esborra'l i el torna a crear. Un worktree trencat aquí = tots els
+    tests del repo fallen amb errors de col·lecció = nota 0 falsa (passat a la
+    bateria P2b del 2026-12-06: qwen4 0.8% per sandboxes morts).
+    """
     src = Path.home() / "Documents/CV/projects" / repo_name
     dst = SANDBOX / repo_name
-    if dst.exists():
-        # reset net al ref
-        sh(["git", "checkout", "-f", ref], cwd=dst)
-        sh(["git", "clean", "-fdx", "-e", "node_modules", "-e", VENV], cwd=dst)
-        return dst
-    SANDBOX.mkdir(parents=True, exist_ok=True, mode=0o700)
-    sh(["git", "worktree", "add", "--detach", str(dst), ref], cwd=src)
+
+    def _healthy(d: Path) -> bool:
+        if not d.exists():
+            return False
+        return sh(["git", "rev-parse", "--git-dir"], cwd=d).returncode == 0
+
+    if dst.exists() and not _healthy(dst):
+        sh(["git", "worktree", "prune", "--expire", "now"], cwd=src)
+        shutil.rmtree(dst, ignore_errors=True)
+    if not dst.exists():
+        SANDBOX.mkdir(parents=True, exist_ok=True, mode=0o700)
+        r = sh(["git", "worktree", "add", "--detach", str(dst), ref], cwd=src)
+        if r.returncode != 0:
+            raise RuntimeError(f"worktree add {repo_name}: {r.stderr[-300:]}")
+    # reset net al ref
+    r = sh(["git", "checkout", "-f", ref], cwd=dst)
+    if r.returncode != 0:
+        raise RuntimeError(f"checkout {repo_name} {ref}: {r.stderr[-300:]}")
+    sh(["git", "clean", "-fdx", "-e", "node_modules", "-e", VENV], cwd=dst)
     return dst
 
 
-def install_deps(wt: Path) -> None:
-    """Instal·la deps una vegada per worktree (uv per Python, npm per Node)."""
-    if (wt / "pyproject.toml").exists() and not (wt / VENV).exists():
-        r = sh(["uv", "sync", "--frozen"], cwd=wt, timeout=600)
-        if r.returncode != 0:
-            sh(["uv", "sync"], cwd=wt, timeout=600)
-    if (wt / "package.json").exists() and not (wt / "node_modules").exists():
-        sh(["npm", "install", "--no-audit", "--no-fund"], cwd=wt, timeout=600)
+def install_deps(wt: Path, repo_name: str = "") -> None:
+    """Instal·la deps una vegada per worktree (uv per Python, npm per Node).
+
+    Falla BRUSC si després d'instal·lar l'entorn no existeix: un pytest/npx
+    caigut al python del sistema dona errors de col·lecció = nota 0 falsa.
+    """
+    tag = repo_name or wt.name
+    if (wt / "pyproject.toml").exists():
+        if not (wt / VENV).exists():
+            r = sh(["uv", "sync", "--frozen"], cwd=wt, timeout=600)
+            if r.returncode != 0:
+                r = sh(["uv", "sync"], cwd=wt, timeout=600)
+            if r.returncode != 0 or not (wt / VENV).exists():
+                raise RuntimeError(f"install_deps[{tag}]: uv sync va fallar: {r.stderr[-300:]}")
+    if (wt / "package.json").exists():
+        if not (wt / "node_modules").exists():
+            r = sh(["npm", "install", "--no-audit", "--no-fund"], cwd=wt, timeout=600)
+            if r.returncode != 0 or not (wt / "node_modules").exists():
+                raise RuntimeError(f"install_deps[{tag}]: npm install va fallar: {r.stderr[-300:]}")
 
 
 def py_cmd(wt: Path, args: list[str]) -> list[str]:

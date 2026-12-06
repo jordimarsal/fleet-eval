@@ -1,0 +1,1 @@
+model=qwen4 wall=56.4s gen=33tok/s predicted_n=1473 prompt_n=7537 content_chars=4477 reasoning_chars=0 budget=8000 attempts=1
