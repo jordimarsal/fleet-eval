@@ -36,6 +36,10 @@ FLEET = {
     # idèntics, layout que llegeix upstream, PR #32694 + #32704).
     "inkling2": "Inkling-2-Mini-UD-Q4_K_M.gguf",
     "inkling2unc": "Inkling-2-Mini-Uncensored-AD-Q4_K.gguf",
+    # 2026-12-06: Qwen4-35B-A3B (MoE 35B total / 3B actius, context natiu 1M).
+    # Multi-shard: el perfil és Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.txt
+    # (experts a RAM via -ot; pin de context 1M mesurat en viu).
+    "qwen4": "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
 }
 PORT = 8999
 GRADE_JSON = "grade.json"
