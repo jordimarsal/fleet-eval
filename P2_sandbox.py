@@ -92,7 +92,9 @@ def install_deps(wt: Path, repo_name: str = "") -> None:
     if (wt / "package.json").exists():
         if not (wt / "node_modules").exists():
             r = sh(["npm", "install", "--no-audit", "--no-fund"], cwd=wt, timeout=600)
-            if r.returncode != 0 or not (wt / "node_modules").exists():
+            # NO exigim node_modules: un package.json sense dependencies no el crea
+            # (dev-lab és node:test sense deps i aquí va fer fallar tota una bateria)
+            if r.returncode != 0:
                 raise RuntimeError(f"install_deps[{tag}]: npm install va fallar: {r.stderr[-300:]}")
 
 
