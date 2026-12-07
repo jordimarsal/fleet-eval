@@ -1,0 +1,32 @@
+{
+  "task_id": "P06_jordimp_cmd-code-copy",
+  "repo": "jordimp",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 7,
+  "per_step_budget": 6857,
+  "steps": [
+    "T1: Land red colocated spec for highlight-line segmentation",
+    "T2: Implement pure cmd-code segmentation helper (match / no-match / command at line start / command at line end), no escaping in helper",
+    "T3: Build CmdCode.astro reusing the existing [data-copy] contract unmodified (code text + copy control bound to exact command, hover/focus reveal, copied feedback, locale-neutral labels kept out of content.ts)",
+    "T4: Add .cmd-copy rules to site.css (mono font, background, border, reveal-on-hover/focus-within, copied state, night-mode tokens)",
+    "T5: Route highlight lines through CmdCode on the project detail and tooling department surfaces, leaving non-matching lines as plain selectable text",
+    "T6: Rebuild dist and regenerate tests/fixtures/parity.json via scripts/distill-parity.mjs; confirm llms.txt / llms-full.txt output and the llms snapshot are byte-identical",
+    "T7: Audit change scope and regression-run the suites (F17 content assertions untouched and green, src/data/content.ts and src/scripts/copy.ts unmodified)"
+  ],
+  "verds_final": 6,
+  "baseline_total": 6,
+  "score": 1.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    6
+  ],
+  "files_applied": 3,
+  "monotone": true
+}

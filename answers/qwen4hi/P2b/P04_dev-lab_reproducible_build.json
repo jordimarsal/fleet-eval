@@ -1,0 +1,42 @@
+{
+  "task_id": "P04_dev-lab_reproducible_build",
+  "repo": "dev-lab",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 12,
+  "per_step_budget": 4000,
+  "steps": [
+    "T1: Commit vendor inputs into the repo under `vendor/`",
+    "T2: Repoint build.py VENDORS/FONTS_SRC to in-repo paths, drop `/tmp/opencode/*`",
+    "T3: Add BuildError + main() guard so failures print one clean line to stderr and exit 1 (no traceback)",
+    "T4: Fail-fast required-input check (missing or zero-byte marked/highlight/fonts-local.css/woff2), message names the offending path",
+    "T5: Make output deterministic — remove build date from footer/templates and eliminate ordering/mtime nondeterminism",
+    "T6: Hard failure when a note matches no group, reporting every unassigned slug at once",
+    "T7: Schema-validate extra questions (`src/questions/extra-*.json`) and report each rejected question with its reason",
+    "T8: Internal link checker over notes, emitted pages and referenced assets",
+    "T9: `--check` mode that runs all validators read-only, aggregates errors and exits non-zero on any of them",
+    "T10: Sandbox end-to-end test suite (temp repo copy + corrupted fixtures) asserting exit codes, messages, no-write behaviour and byte-identical rebuilds",
+    "T11: Regenerate site outputs with the new pipeline so committed HTML carries no build date",
+    "T12: Update verification/conventions docs and write the feature progress traceability note"
+  ],
+  "verds_final": 1,
+  "baseline_total": 7,
+  "score": 0.1429,
+  "progress": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

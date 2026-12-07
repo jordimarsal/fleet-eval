@@ -1,0 +1,40 @@
+{
+  "task_id": "P19_seekandemploy_apply-list-stale",
+  "repo": "seekandemploy",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 11,
+  "per_step_budget": 4363,
+  "steps": [
+    "T1: Write approved spec artifacts for apply-list-stale",
+    "T2: Add read-only repository query returning open applications with their last-movement timestamp",
+    "T3: Add staleness module: days-since-last-movement math and stale-row selection/ordering helpers",
+    "T4: Parse `--stale DAYS` in the CLI and reject invalid values and `--all` combinations with exit 2",
+    "T5: Render the stale listing rows (id, company/role, applied_at, last movement, visible days) sorted by age descending",
+    "T6: Emit the closing counters `stale: X of N open applications (> DAYS days since the last event)` and `live: Y`",
+    "T7: Guarantee strict read-only behaviour on the list path (no appended event, no snapshot rewrite, no `report:` line)",
+    "T8: Unit-test the staleness module (last-event reset, boundary at exactly DAYS, ordering, closed-status filtering)",
+    "T9: Extend CLI tests for flag parsing, incompatibility exit 2, row output, footer counts, and no-mutation assertions",
+    "T10: Document the new flag in README, architecture notes, and the tracker skill",
+    "T11: Close the feature: traceability check, full verification gates, progress record"
+  ],
+  "verds_final": 0,
+  "baseline_total": 30,
+  "score": 0.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "files_applied": 1,
+  "monotone": true
+}

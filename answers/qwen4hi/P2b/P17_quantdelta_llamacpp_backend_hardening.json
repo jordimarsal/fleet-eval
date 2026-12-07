@@ -1,0 +1,34 @@
+{
+  "task_id": "P17_quantdelta_llamacpp_backend_hardening",
+  "repo": "quantdelta",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 8,
+  "per_step_budget": 6000,
+  "steps": [
+    "T1: Harden Prometheus exposition parser regex and value handling",
+    "T2: Fix memory recognition to use only `_bytes` suffix with finiteness guard",
+    "T3: Implement manifest sha256 caching and per-call fingerprint resolution",
+    "T4: Add thread-safe locking for concurrent run/metrics/manifest calls",
+    "T5: Validate base_url in LlamaCppConfig using urllib.parse",
+    "T6: Record finish_reason=length or empty content as success with error=None",
+    "T7: Document amended R29 scope (config vs adapter constants) in ADR",
+    "T8: Increase stub server listen backlog and add 300-run concurrency test"
+  ],
+  "verds_final": 107,
+  "baseline_total": 130,
+  "score": 0.8231,
+  "progress": [
+    107,
+    107,
+    107,
+    107,
+    107,
+    107,
+    107,
+    107
+  ],
+  "files_applied": 0,
+  "monotone": true
+}

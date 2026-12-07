@@ -1,0 +1,36 @@
+{
+  "task_id": "P02_atalaia_f8_ram_summary",
+  "repo": "atalaia",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 9,
+  "per_step_budget": 5333,
+  "steps": [
+    "T1: Add direct `/proc/meminfo` reader (`read_mem_available_mb`) to detectors",
+    "T2: Expose `GET /api/system` returning `{\"free_ram_mb\": <int|null>}` wired to T1",
+    "T3: Backend tests — MemAvailable→MB conversion, missing file, malformed lines, non-numeric values, no Docker/subprocess invocation",
+    "T4: Top bar markup for RAM summary slots (used total + free RAM spans) and styles",
+    "T5: Wire UI poll loop to fetch `/api/system` each cycle and render sum of `ram_mb` over `up` entries plus free RAM",
+    "T6: Unavailable-value rendering helper so any null/missing value shows `—` in the top bar",
+    "T7: Static/web tests asserting summary element ids, em-dash fallbacks, and per-poll refresh hook",
+    "T8: Document `/api/system` contract and meminfo source in architecture notes",
+    "T9: Record traceability rows (R1–R5 → tests/status done) in impl progress file"
+  ],
+  "verds_final": 0,
+  "baseline_total": 42,
+  "score": 0.0,
+  "progress": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "files_applied": 1,
+  "monotone": true
+}

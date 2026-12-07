@@ -1,0 +1,40 @@
+{
+  "task_id": "P07_jordimp_contact-email",
+  "repo": "jordimp",
+  "executor": "qwen38",
+  "planner_slug": "qwen4hi",
+  "mode": "incremental",
+  "n_steps": 11,
+  "per_step_budget": 4363,
+  "steps": [
+    "T1: Record Task 0 mailbox evidence (provider + free tier, MX/SPF dig output, forwarded test message) and unblock the feature only if present; otherwise keep `blocked` and stop before any source edit",
+    "T2: Add canonical `CONTACT_EMAIL` literal to `src/config.ts`, set `SITE.email = CONTACT_EMAIL`, pin both in new `src/config.spec.ts`",
+    "T3: Re-point `src/data/content.ts` `SITE.email` at the imported `CONTACT_EMAIL` (no second literal) and assert parity with `CONFIG_SITE` in `content.spec.ts`",
+    "T4: Replace the legacy address in the localized `FOOTER.email` label strings (and any other residual `src/` occurrence) with `hello@jordimp.net`, keeping the trilingual shape intact",
+    "T5: Set email pill `href` to `mailto:hello@jordimp.net` in `FooterDesk.astro` and `DeptPanel.astro` while keeping the visible label as `FOOTER.email[lang]`; add `/en|es|ca` assertions to `tests/home.spec.ts`",
+    "T6: Render `hello@jordimp.net` as the front-desk contact-row value and its copy button `data-copy` from `CONTACT_EMAIL`; extend `tests/departments.spec.ts` for all three locales",
+    "T7: Emit `email: mailto:${CONTACT_EMAIL}` in `personJsonLd` (`src/lib/seo.ts`) and pin the literal in `src/lib/seo.spec.ts`",
+    "T8: Emit `hello@jordimp.net` in the `llms.txt` `- Email:` block and the `llms-full.txt` `Contact:` line; pin literals in `llms.spec.ts` / `llms-endpoint.spec.ts` and refresh the endpoint snapshot with `vitest -u`, reviewing that the diff is address-only",
+    "T9: Extend `scripts/qa-content.mjs` so `qa:content` scans `src/**` + `tests/**` sources and the visible text of every `dist/**/*.html` for the legacy domain, and wire it into `.github/workflows/qa.yml` after the build step",
+    "T10: Sweep remaining legacy-address occurrences and regenerate committed oracles (`node scripts/distill-parity.mjs` → `tests/fixtures/parity.json`) so no stale value survives outside the single literal",
+    "T11: Document the mail-routing setup (free-tier provider, forwarding rule/mailbox plan, MX + SPF/TXT records to add at the DNS host) in `docs/deploy-dns-checklist.md` and cross-link the evidence file"
+  ],
+  "verds_final": 2,
+  "baseline_total": 122,
+  "score": 0.0164,
+  "progress": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+  ],
+  "files_applied": 0,
+  "monotone": true
+}
