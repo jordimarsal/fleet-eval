@@ -60,11 +60,14 @@ def ensure_worktree(repo_name: str, ref: str) -> Path:
         return sh(["git", "rev-parse", "--git-dir"], cwd=d).returncode == 0
 
     if dst.exists() and not _healthy(dst):
-        sh(["git", "worktree", "prune", "--expire", "now"], cwd=src)
+        # l'ordre importa: primer esborrar el directori, DESPRES prune (el prune
+        # no neta registres de directoris que encara existeixen) — si no, el
+        # worktree add xoca amb el registre stale ("already registered")
         shutil.rmtree(dst, ignore_errors=True)
+        sh(["git", "worktree", "prune", "--expire", "now"], cwd=src)
     if not dst.exists():
         SANDBOX.mkdir(parents=True, exist_ok=True, mode=0o700)
-        r = sh(["git", "worktree", "add", "--detach", str(dst), ref], cwd=src)
+        r = sh(["git", "worktree", "add", "--force", "--detach", str(dst), ref], cwd=src)
         if r.returncode != 0:
             raise RuntimeError(f"worktree add {repo_name}: {r.stderr[-300:]}")
     # reset net al ref
